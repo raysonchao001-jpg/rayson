@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>跳跳大冒險：鐵血硬派經濟版</title>
+    <style>
+        body { margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; background-color: #0b0f19; overflow: hidden; font-family: 'Microsoft JhengHei', sans-serif; user-select: none; }
+        #gameContainer { position: relative; width: 800px; height: 600px; }
+        canvas { box-shadow: 0 20px 50px rgba(0,0,0,0.8); border-radius: 12px; display: block; cursor: pointer; }
+        
+        /* 頂部 HUD */
+        #hud {
+            position: absolute; top: 20px; left: 0; width: 100%; display: flex; justify-content: space-between; padding: 0 30px; box-sizing: border-box; z-index: 20; pointer-events: none;
+        }
+        .hud-text {
+            font-size: 24px; font-weight: 900; color: #fff; 
+            text-shadow: 2px 2px 0px #000;
+            font-family: 'Arial Black', sans-serif; background: rgba(15, 23, 42, 0.6); padding: 4px 16px; border-radius: 20px;
+        }
+
+        /* 大招與武裝 UI */
+        #bottomUI {
+            position: absolute; bottom: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; z-index: 20;
+        }
+        .ui-panel {
+            background: rgba(15, 23, 42, 0.9); color: #fff; padding: 10px 18px; border-radius: 12px; border: 2px solid #94a3b8; font-size: 14px; font-weight: bold; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        
+        /* 畫面中央顯眼的大招操作提示 */
+        #skillTipHUD {
+            position: absolute; bottom: 85px; left: 50%; transform: translateX(-50%);
+            background: linear-gradient(90deg, rgba(168,85,247,0.8), rgba(236,72,153,0.8));
+            color: #ffffff; padding: 6px 20px; border-radius: 20px; font-size: 16px; font-weight: bold;
+            box-shadow: 0 0 15px #a855f7; text-shadow: 1px 1px 2px #000;
+            animation: hintPulse 1s infinite alternate; pointer-events: none; z-index: 21; display: none;
+        }
+        @keyframes hintPulse { from { opacity: 0.6; transform: translateX(-50%) scale(0.95); } to { opacity: 1; transform: translateX(-50%) scale(1.05); } }
+        
+        /* 命運寶箱全螢幕動態提示 */
+        #fateAlert {
+            position: absolute; top: 120px; left: 50%; transform: translateX(-50%); padding: 10px 30px; border-radius: 10px; font-size: 22px; font-weight: bold; color: white; text-shadow: 2px 2px 4px #000; z-index: 25; display: none; animation: pulse 0.5s infinite alternate;
+        }
+        @keyframes pulse { from { transform: translateX(-50%) scale(0.95); } to { opacity: 1; transform: translateX(-50%) scale(1.05); } }
+
+        /* 開始大選單 */
+        #startMenu { position: absolute; top: 0; left: 0; width: 800px; height: 600px; background: rgba(11, 19, 43, 0.98); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; color: white; z-index: 30; overflow-y: auto; padding: 25px 0; box-sizing: border-box; }
+        h1 { font-size: 30px; margin: 0 0 5px 0; color: #ff8a00; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); }
+        .subtitle { font-size: 12px; color: #cbd5e1; margin-bottom: 15px; text-align: center; width: 90%; }
+        
+        .section-title { font-size: 15px; color: #38bdf8; font-weight: bold; margin: 12px 0 6px 0; border-bottom: 2px solid #38bdf8; width: 90%; padding-bottom: 3px; text-align: left; display: flex; justify-content: space-between; flex-shrink: 0; }
+        
+        /* 世界選擇樣式 */
+        .world-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 90%; flex-shrink: 0; }
+        .world-card { background: #1e293b; border: 2px solid #475569; border-radius: 10px; padding: 10px 6px; cursor: pointer; text-align: center; transition: all 0.2s; position: relative; }
+        .world-card.selected { border-color: #22c55e; background: #0f172a; box-shadow: 0 0 10px rgba(34,197,94,0.5); }
+        .world-card.locked { background: #0f172a; border-color: #334155; opacity: 0.6; cursor: not-allowed; }
+        .world-card h4 { margin: 0 0 4px 0; font-size: 13px; color: #f8fafc; }
+        .world-card p { margin: 0; font-size: 11px; color: #94a3b8; }
+        .lock-badge { position: absolute; top: -5px; right: -5px; background: #ef4444; color: white; font-size: 10px; padding: 2px 6px; border-radius: 10px; font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.3); }
+
+        /* 商店樣式 */
+        .shop-container { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 90%; flex-shrink: 0; }
+        .shop-card { background: #1e293b; border: 2px solid #eab308; border-radius: 10px; padding: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .shop-info h4 { margin: 0; font-size: 13px; color: #facc15; }
+        .shop-info p { margin: 2px 0 0 0; font-size: 11px; color: #94a3b8; line-height: 1.2; }
+        .shop-btn { background: #eab308; color: #111; border: none; padding: 6px 12px; font-weight: bold; border-radius: 6px; cursor: pointer; font-size: 12px; flex-shrink: 0; min-width: 65px; text-align: center; }
+        .shop-btn:hover { background: #fde047; }
+        .shop-btn:disabled { background: #475569; color: #94a3b8; cursor: not-allowed; }
+
+        /* 角色與圖鑑 */
+        .char-container { display: flex; flex-direction: column; gap: 6px; width: 90%; flex-shrink: 0; }
+        .char-card { background: #0f172a; border: 2px solid #475569; border-radius: 10px; padding: 8px 16px; display: flex; align-items: center; gap: 16px; cursor: pointer; transition: all 0.2s ease; position: relative; }
+        .char-card.selected { border-color: #ff8a00; background: #1e293b; }
+        .char-card.selected::after { content: "READY"; position: absolute; right: 16px; top: 12px; background: #ff8a00; color: #111; font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 4px; }
+        .char-avatar-frame { width: 45px; height: 45px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; background: #475569; flex-shrink: 0; }
+        .char-info-text { flex-grow: 1; text-align: left; }
+        .char-info-text h3 { margin: 0 0 2px 0; font-size: 14px; color: #f8fafc; }
+        .char-info-text p { margin: 0; font-size: 11px; color: #94a3b8; line-height: 1.3; }
+        .upload-action-btn { background: #0284c7; color: white; padding: 2px 8px; border-radius: 4px; font-size: 10px; display: inline-block; margin-top: 2px; cursor: pointer; }
+        #fileInput { display: none; }
+
+        .enemy-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; width: 90%; flex-shrink: 0; }
+        .enemy-card { background: #111827; border: 1px solid #374151; border-radius: 10px; padding: 10px; display: flex; align-items: center; gap: 12px; }
+        .enemy-preview { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 24px; background: #1f2937; flex-shrink: 0; }
+        .enemy-info { text-align: left; }
+        .enemy-info h4 { margin: 0 0 2px 0; font-size: 14px; color: #ef4444; }
+        .enemy-info p { margin: 0; font-size: 11px; color: #94a3b8; line-height: 1.3; }
+
+        .start-btn { background: linear-gradient(135deg, #ff8a00, #e11d48); color: white; border: none; padding: 12px 60px; font-size: 20px; font-weight: bold; border-radius: 30px; cursor: pointer; box-shadow: 0 4px 15px rgba(225,29,72,0.4); margin-top: 15px; margin-bottom: 10px; flex-shrink: 0; }
+        .start-btn:hover { transform: scale(1.03); }
+        
+        #startMenu::-webkit-scrollbar { width: 8px; }
+        #startMenu::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+        #startMenu::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <!-- HUD 資訊列 -->
+    <div id="hud">
+        <div id="scoreHUD" class="hud-text">SCORE: 0</div>
+        <div id="worldHUD" class="hud-text" style="color: #22c55e;">世界 1</div>
+        <div id="coinHUD" class="hud-text" style="color: #facc15;">🪙 0</div>
+    </div>
+    
+    <!-- 戰鬥大招與武裝 UI -->
+    <div id="bottomUI">
+        <div id="skillUI" class="ui-panel" style="border-color: #a855f7;">大招狀態 (Q): 準備就緒</div>
+        <div id="weaponUI" class="ui-panel">目前武裝：赤手空拳</div>
+    </div>
+
+    <!-- 畫面中央動態操作提示 -->
+    <div id="skillTipHUD">🔥 快按 [ Q 鍵 ] 釋放終極大招！</div>
+
+    <div id="fateAlert"></div>
+    
+    <!-- 首頁選單 -->
+    <div id="startMenu">
+        <h1>跳跳大冒險：硬派經濟平衡版</h1>
+        <div class="subtitle">⚠️ <b>經濟通縮警報：</b>現在每 50 分才可兌換 1 星幣！請謹慎規劃升級路線！</div>
+        
+        <!-- 1. 世界挑戰選擇 -->
+        <div class="section-title">🌍 選擇挑戰世界關卡</div>
+        <div class="world-container">
+            <div class="world-card selected" id="wCard1" onclick="selectWorld(1)">
+                <h4>世界 1<br>青翠草原</h4>
+                <p>目標: 1500</p>
+                <p style="color:#22c55e;">★☆☆☆☆</p>
+            </div>
+            <div class="world-card" id="wCard2" onclick="selectWorld(2)">
+                <div class="lock-badge" id="lockBadge2">🔒 🪙100</div>
+                <h4>世界 2<br>落日荒漠</h4>
+                <p>目標: 3500</p>
+                <p style="color:#f59e0b;">★★★☆☆</p>
+            </div>
+            <div class="world-card" id="wCard3" onclick="selectWorld(3)">
+                <div class="lock-badge" id="lockBadge3">🔒 🪙300</div>
+                <h4>世界 3<br>無盡星空</h4>
+                <p>目標: 8000</p>
+                <p style="color:#ef4444;">★★★★★</p>
+            </div>
+            <div class="world-card" id="wCard4" onclick="selectWorld(4)">
+                <div class="lock-badge" id="lockBadge4">🔒 🪙500</div>
+                <h4 style="color: #c084fc;">EX世界<br>無盡黑洞</h4>
+                <p>目標: ♾️ 無極限</p>
+                <p style="color:#e879f9;">💀💀💀💀💀</p>
+            </div>
+        </div>
+
+        <!-- 2. 星幣商店 -->
+        <div class="section-title">
+            <span>🪙 永久星幣商店（賺錢變難，升級請精打細算！）</span>
+            <span id="shopCoinDisplay" style="color: #facc15; font-size: 13px;">可用星幣: 0</span>
+        </div>
+        <div class="shop-container">
+            <div class="shop-card">
+                <div class="shop-info">
+                    <h4 id="jumpShopTitle">彈跳推進靴 (LV.0)</h4>
+                    <p>增加基礎跳躍高度 (+3%/級)</p>
+                </div>
+                <button class="shop-btn" id="buyJumpBtn" onclick="upgrade('jump')">🪙 50</button>
+            </div>
+            <div class="shop-card">
+                <div class="shop-info">
+                    <h4 id="rocketShopTitle">高能燃料艙 (LV.0)</h4>
+                    <p>延長火箭推進時間 (+0.5秒/級)</p>
+                </div>
+                <button class="shop-btn" id="buyRocketBtn" onclick="upgrade('rocket')">🪙 50</button>
+            </div>
+            <div class="shop-card">
+                <div class="shop-info">
+                    <h4 id="shieldShopTitle">奈米防護層 (LV.0)</h4>
+                    <p>每級提升 25% 機率開局自帶隨身護盾</p>
+                </div>
+                <button class="shop-btn" id="buyShieldBtn" onclick="upgrade('shield')">🪙 75</button>
+            </div>
+            <div class="shop-card">
+                <div class="shop-info">
+                    <h4 id="magnetShopTitle">幸運磁鐵 (LV.0)</h4>
+                    <p>硬派環境核心！提升得分與星幣倍率 (+10%/級)</p>
+                </div>
+                <button class="shop-btn" id="buyMagnetBtn" onclick="upgrade('magnet')">🪙 60</button>
+            </div>
+            <!-- 武器解鎖 -->
+            <div class="shop-card" style="grid-column: span 2; border-color: #38bdf8;">
+                <div class="shop-info">
+                    <h4 id="laserUnlockTitle">🔓 科技解鎖：天基鐳射星星武器</h4>
+                    <p>解鎖後，關卡雲朵中才會開始有機率刷出強大的「鐳射星星」武器！</p>
+                </div>
+                <button class="shop-btn" id="buyLaserUnlockBtn" onclick="unlockLaser()" style="background:#38bdf8; color:#fff;">🪙 200</button>
+            </div>
+        </div>
+
+        <!-- 3. 英雄出戰選擇 -->
+        <div class="section-title">👤 英雄出戰選擇（內含專屬大招）</div>
+        <div class="char-container">
+            <div class="char-card selected" onclick="selectCharacter('tpose', this)">
+                <div class="char-avatar-frame">🧍</div>
+                <div class="char-info-text">
+                    <h3>經典極簡人 <span style="color:#a855f7; font-size:11px;">[大招：絕對領域盾]</span></h3>
+                    <p>召喚全方位無敵護盾持續 4 秒，無視任何障礙傷害。</p>
+                </div>
+            </div>
+            <div class="char-card" onclick="selectCharacter('gold', this)">
+                <div class="char-avatar-frame" style="background:#ca8a04;">🤖</div>
+                <div class="char-info-text">
+                    <h3>黃金戰神 <span style="color:#a855f7; font-size:11px;">[大招：黃金全螢幕打擊]</span></h3>
+                    <p>降下漫天黃金光雨，瞬間秒殺目前畫面上的全體魔物！</p>
+                </div>
+            </div>
+            <div class="char-card" id="customCard" onclick="selectCharacter('custom', this)">
+                <img id="previewImg" class="char-avatar-frame" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='50' height='50' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2'><circle cx='12' cy='12' r='10'/><path d='M12 8v8M8 12h8'/></svg>" style="background:#475569;">
+                <div class="char-info-text">
+                    <h3>自訂相片主角 <span style="color:#a855f7; font-size:11px;">[大招：超載火箭推進]</span></h3>
+                    <p id="uploadStatus">主動啟動高能火箭，瞬間噴射直線上衝 2 秒！</p>
+                    <label class="upload-action-btn" for="fileInput" onclick="event.stopPropagation();">上傳相片</label><input type="file" id="fileInput" accept="image/*">
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. 萬魔魔物圖鑑 -->
+        <div class="section-title">👾 戰場野生魔物圖鑑</div>
+        <div class="enemy-grid">
+            <div class="enemy-card">
+                <div class="enemy-preview" style="color: #FFEB3B;">🐝</div>
+                <div class="enemy-info"><h4>瘋狂胡蜂 (HP: 1)</h4><p>擊殺獎勵調降。世界 1 出沒。</p></div>
+            </div>
+            <div class="enemy-card">
+                <div class="enemy-preview" style="color: #FFF; background: #374151;">👻</div>
+                <div class="enemy-info"><h4>幽靈阿飄 (HP: 1)</h4><p>具備隱形偽裝，透明時子彈會穿透！</p></div>
+            </div>
+            <div class="enemy-card">
+                <div class="enemy-preview" style="color: #a855f7;">🐙</div>
+                <div class="enemy-info"><h4>劇毒章魚怪 (HP: 2)</h4><p>體型大血量高，高難度下血量無限堆疊。</p></div>
+            </div>
+            <div class="enemy-card">
+                <div class="enemy-preview" style="color: #64748b;">🐦</div>
+                <div class="enemy-info"><h4>俯衝變色鴉 (HP: 1)</h4><p>高空斜向向下瘋狂突擊，速度極快。</p></div>
+            </div>
+        </div>
+        
+        <button class="start-btn" id="launchBtn" onclick="startGame()">選擇完畢，啟動冒險！</button>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const scoreHUD = document.getElementById("scoreHUD");
+const coinHUD = document.getElementById("coinHUD");
+const worldHUD = document.getElementById("worldHUD");
+const weaponUI = document.getElementById("weaponUI");
+const skillUI = document.getElementById("skillUI");
+const skillTipHUD = document.getElementById("skillTipHUD");
+const fateAlert = document.getElementById("fateAlert");
+const startMenu = document.getElementById("startMenu");
+const fileInput = document.getElementById("fileInput");
+const previewImg = document.getElementById("previewImg");
+const uploadStatus = document.getElementById("uploadStatus");
+
+// 存檔資料
+let saveData = { 
+    coins: 0, jumpLV: 0, rocketLV: 0, shieldLV: 0, magnetLV: 0, laserUnlocked: false,
+    world2Unlocked: false, world3Unlocked: false, world4Unlocked: false,
+    scores: [] 
+};
+
+let selectedWorld = 1;
+let score = 0; 
+let gameOver = false; 
+let isGameOverProcessed = false; 
+let gameOverReason = ""; 
+let isPlaying = false; 
+let animCounter = 0; 
+let selectedStyle = 'tpose'; 
+let customImage = null;       
+let fateHeavyGravityTimer = 0; let fateBlindTimer = 0; let fateMonsterRageTimer = 0;
+
+let skillCooldown = 0; 
+let skillActiveTimer = 0; 
+let goldRainActive = false;
+
+let spaceStars = [];
+for(let i=0; i<40; i++) spaceStars.push({ x: Math.random()*800, y: Math.random()*600, r: Math.random()*2+1, speed: Math.random()*1+0.5 });
+
+const player = {
+    x: 400, y: 400, width: 60, height: 80, vx: 0, vy: 0, gravity: 0.6, jumpStrength: -16, speed: 8, isRocketActive: false, rocketTimer: 0, hasShield: false, angle: 0, weaponType: 'none', weaponTimer: 0
+};
+
+let platforms = []; let obstacles = []; let bullets = []; let ghostAlphaTimer = 0;
+
+const WEAPONS = {
+    none: { name: "赤手空拳", color: "#94a3b8", duration: 0 },
+    banana: { name: "雙發香蕉", color: "#facc15", duration: 900 },
+    watermelon: { name: "散彈西瓜", color: "#22c55e", duration: 600 },
+    laser: { name: "鐳射星星", color: "#38bdf8", duration: 480 }
+};
+
+const WORLD_TARGETS = [0, 1500, 3500, 8000, 9999999];
+
+function loadGame() {
+    const saved = localStorage.getItem("doodle_jump_plus_save");
+    if (saved) { 
+        try { 
+            saveData = { ...saveData, ...JSON.parse(saved) }; 
+        } catch(e) {} 
+    }
+    updateShopUI();
+    selectWorld(1); 
+}
+
+function saveGame() {
+    localStorage.setItem("doodle_jump_plus_save", JSON.stringify(saveData));
+    updateShopUI();
+}
+
+// UI 刷新（新增硬派餘額顯示）
+function updateShopUI() {
+    document.getElementById("shopCoinDisplay").innerText = `可用星幣: ${saveData.coins}`;
+    
+    // 【極度有感】即時匯率換算顯示 (score/50)
+    let magnetBonus = 1 + (saveData.magnetLV || 0) * 0.10;
+    let liveEarnedCoins = isPlaying ? Math.floor((score / 50) * magnetBonus) : 0;
+    coinHUD.innerText = `🪙 ${saveData.coins + liveEarnedCoins}`;
+    
+    const w2Badge = document.getElementById("lockBadge2");
+    if (saveData.world2Unlocked) { w2Badge.style.display = 'none'; } 
+    else { w2Badge.innerHTML = `🔒 🪙100`; }
+
+    const w3Badge = document.getElementById("lockBadge3");
+    if (saveData.world3Unlocked) { w3Badge.style.display = 'none'; } 
+    else { w3Badge.innerHTML = `🔒 🪙300`; }
+
+    const w4Badge = document.getElementById("lockBadge4");
+    if (saveData.world4Unlocked) { w4Badge.innerHTML = `✨ 啟用`; w4Badge.style.background = '#a855f7'; } 
+    else { w4Badge.innerHTML = `🔒 🪙500`; w4Badge.style.background = '#ef4444'; }
+
+    document.getElementById("jumpShopTitle").innerText = `彈跳推進靴 (LV.${saveData.jumpLV})`;
+    let jumpCost = (saveData.jumpLV + 1) * 50;
+    if (saveData.jumpLV >= 5) { document.getElementById("buyJumpBtn").innerText = "MAX"; document.getElementById("buyJumpBtn").disabled = true; } 
+    else { document.getElementById("buyJumpBtn").innerText = `🪙 ${jumpCost}`; document.getElementById("buyJumpBtn").disabled = saveData.coins < jumpCost; }
+    
+    document.getElementById("rocketShopTitle").innerText = `高能燃料艙 (LV.${saveData.rocketLV})`;
+    let rocketCost = (saveData.rocketLV + 1) * 50;
+    if (saveData.rocketLV >= 5) { document.getElementById("buyRocketBtn").innerText = "MAX"; document.getElementById("buyRocketBtn").disabled = true; } 
+    else { document.getElementById("buyRocketBtn").innerText = `🪙 ${rocketCost}`; document.getElementById("buyRocketBtn").disabled = saveData.coins < rocketCost; }
+
+    document.getElementById("shieldShopTitle").innerText = `奈米防護層 (LV.${saveData.shieldLV || 0})`;
+    let shieldCost = ((saveData.shieldLV || 0) + 1) * 75;
+    if ((saveData.shieldLV || 0) >= 4) { document.getElementById("buyShieldBtn").innerText = "MAX"; document.getElementById("buyShieldBtn").disabled = true; } 
+    else { document.getElementById("buyShieldBtn").innerText = `🪙 ${shieldCost}`; document.getElementById("buyShieldBtn").disabled = saveData.coins < shieldCost; }
+
+    document.getElementById("magnetShopTitle").innerText = `幸運磁鐵 (LV.${saveData.magnetLV || 0})`;
+    let magnetCost = ((saveData.magnetLV || 0) + 1) * 60;
+    if ((saveData.magnetLV || 0) >= 5) { document.getElementById("buyMagnetBtn").innerText = "MAX"; document.getElementById("buyMagnetBtn").disabled = true; } 
+    else { document.getElementById("buyMagnetBtn").innerText = `🪙 ${magnetCost}`; document.getElementById("buyMagnetBtn").disabled = saveData.coins < magnetCost; }
+
+    if (saveData.laserUnlocked) {
+        document.getElementById("buyLaserUnlockBtn").innerText = "已解鎖"; document.getElementById("buyLaserUnlockBtn").disabled = true;
+        document.getElementById("laserUnlockTitle").innerText = "✨ 科技解鎖：天基鐳射星星武器 (已就緒)";
+    } else {
+        document.getElementById("buyLaserUnlockBtn").innerText = `🪙 200`; document.getElementById("buyLaserUnlockBtn").disabled = saveData.coins < 200;
+    }
+}
+
+function selectWorld(worldNum) {
+    if (worldNum === 2 && !saveData.world2Unlocked) {
+        if (saveData.coins >= 100) {
+            if (confirm("是否花費 100 星幣研發解鎖【世界 2】？")) { saveData.coins -= 100; saveData.world2Unlocked = true; saveGame(); } else return;
+        } else { alert("權限不足！請在世界 1 拿到 1500 分，或累積 100 星幣手動解鎖。"); return; }
+    }
+    if (worldNum === 3 && !saveData.world3Unlocked) {
+        if (saveData.coins >= 300) {
+            if (confirm("是否花費 300 星幣研發解鎖【世界 3】？")) { saveData.coins -= 300; saveData.world3Unlocked = true; saveGame(); } else return;
+        } else { alert("權限不足！請在世界 2 拿到 3500 分，或累積 300 星幣手動解鎖。"); return; }
+    }
+    if (worldNum === 4 && !saveData.world4Unlocked) {
+        if (saveData.coins >= 500) {
+            if (confirm("是否花費 500 星幣開啟【EX無盡黑洞】終極挑戰？")) { saveData.coins -= 500; saveData.world4Unlocked = true; saveGame(); } else return;
+        } else { alert("權限不足！請先在世界 3 突破 8000 分，或累積 500 星幣解鎖。"); return; }
+    }
+    selectedWorld = worldNum;
+    document.querySelectorAll('.world-card').forEach(card => card.classList.remove('selected'));
+    document.getElementById(`wCard${worldNum}`).classList.add('selected');
+}
+
+function upgrade(type) {
+    if (type === 'jump') {
+        let cost = (saveData.jumpLV + 1) * 50;
+        if (saveData.coins >= cost && saveData.jumpLV < 5) { saveData.coins -= cost; saveData.jumpLV++; saveGame(); }
+    } else if (type === 'rocket') {
+        let cost = (saveData.rocketLV + 1) * 50;
+        if (saveData.coins >= cost && saveData.rocketLV < 5) { saveData.coins -= cost; saveData.rocketLV++; saveGame(); }
+    } else if (type === 'shield') {
+        let lv = saveData.shieldLV || 0; let cost = (lv + 1) * 75;
+        if (saveData.coins >= cost && lv < 4) { saveData.coins -= cost; saveData.shieldLV = lv + 1; saveGame(); }
+    } else if (type === 'magnet') {
+        let lv = saveData.magnetLV || 0; let cost = (lv + 1) * 60;
+        if (saveData.coins >= cost && lv < 5) { saveData.coins -= cost; saveData.magnetLV = lv + 1; saveGame(); }
+    }
+}
+
+function unlockLaser() {
+    if (saveData.coins >= 200 && !saveData.laserUnlocked) { saveData.coins -= 200; saveData.laserUnlocked = true; saveGame(); }
+}
+
+fileInput.addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            customImage = new Image();
+            customImage.onload = function() {
+                previewImg.src = event.target.result; uploadStatus.innerText = "🔥 相片英雄注入成功！"; uploadStatus.style.color = "#38bdf8"; selectCharacter('custom', document.getElementById('customCard'));
+            };
+            customImage.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+});
+
+function selectCharacter(style, element) {
+    selectedStyle = style; document.querySelectorAll('.char-card').forEach(card => card.classList.remove('selected')); element.classList.add('selected');
+}
+
+function startGame() {
+    if (selectedStyle === 'custom' && !customImage) { alert("請先上傳英雄相片喔！"); return; }
+    startMenu.style.display = 'none'; skillTipHUD.style.display = 'block'; isPlaying = true; gameOver = false; isGameOverProcessed = false;
+    initGameObjects();
+}
+
+function initGameObjects() {
+    platforms = [{ x: 345, y: 550, width: 110, height: 20, item: null }];
+    for (let i = 1; i <= 7; i++) generateNewPlatform(550 - (i * 90));
+    obstacles = []; bullets = []; score = 0; fateHeavyGravityTimer = 0; fateBlindTimer = 0; fateMonsterRageTimer = 0;
+    skillCooldown = 0; skillActiveTimer = 0; goldRainActive = false;
+    player.x = 400; player.y = 400; player.vx = 0; player.vy = 0; player.weaponType = 'none'; player.weaponTimer = 0; player.isRocketActive = false;
+    
+    let shieldChance = (saveData.shieldLV || 0) * 0.25;
+    player.hasShield = Math.random() < shieldChance;
+    player.jumpStrength = -16 - (saveData.jumpLV * 0.5); 
+    
+    worldHUD.innerText = selectedWorld === 4 ? "EX-無盡黑洞" : `世界 ${selectedWorld}`;
+    if (selectedWorld === 4) worldHUD.style.color = "#c084fc";
+    else if (selectedWorld === 3) worldHUD.style.color = "#ef4444";
+    else if (selectedWorld === 2) worldHUD.style.color = "#f59e0b";
+    else worldHUD.style.color = "#22c55e";
+
+    weaponUI.innerText = "目前武裝：赤手空拳"; weaponUI.style.borderColor = "#94a3b8"; weaponUI.style.color = "#94a3b8";
+    generateObstacle(-100); generateObstacle(-300); generateObstacle(-500);
+}
+
+function generateNewPlatform(y) {
+    let itemObj = null; let rand = Math.random();
+    if (rand < 0.08) itemObj = { type: "banana", label: "B", color: "#facc15" };
+    else if (rand < 0.15) itemObj = { type: "watermelon", label: "W", color: "#22c55e" };
+    else if (saveData.laserUnlocked && rand < 0.21) itemObj = { type: "laser", label: "L", color: "#38bdf8" };
+    else if (rand < 0.25) itemObj = { type: "rocket", label: "🚀", color: "#ff9800" };
+    else if (rand < 0.29) itemObj = { type: "shield", label: "🛡️", color: "#00ff66" };
+    else if (rand < 0.33) itemObj = { type: "star", label: "⭐", color: "#ffd700" };
+    else if (rand < 0.40) itemObj = { type: "fate", label: "?", color: "#a855f7" };
+    
+    platforms.push({ x: Math.random() * (canvas.width - 110), y: y, width: 110, height: 20, item: itemObj });
+}
+
+function generateObstacle(y) {
+    let rand = Math.random(); let type, width, height, vx, vy, hp;
+    let infiniteScale = selectedWorld === 4 ? (1.0 + score / 10000) : 1.0;
+    let worldMultiplier = selectedWorld === 3 ? 1.8 : (selectedWorld === 2 ? 1.3 : 1.0);
+    if (selectedWorld === 4) worldMultiplier = 2.2; worldMultiplier *= infiniteScale;
+    if (fateMonsterRageTimer > 0) worldMultiplier *= 2.0;
+
+    if (rand < 0.3) { type = 'bee'; width = 50; height = 50; vx = 3.5 * worldMultiplier; vy = 0; hp = 1; } 
+    else if (rand < 0.55) { type = 'ghost'; width = 50; height = 50; vx = 0; vy = 0; hp = 1; } 
+    else if (rand < 0.8) { type = 'octopus'; width = 75; height = 75; vx = 1.5 * worldMultiplier; vy = 0; hp = Math.floor((selectedWorld >= 3 ? 3 : 2) * infiniteScale); } 
+    else { type = 'crow'; width = 45; height = 45; vx = (Math.random() > 0.5 ? 4 : -4) * worldMultiplier; vy = 2 * worldMultiplier; hp = 1; }
+    
+    obstacles.push({ x: type === 'crow' ? (vx > 0 ? -50 : 850) : Math.random() * (canvas.width - width), y: y, width: width, height: height, type: type, vx: vx, vy: vy, hp: hp });
+}
+
+function useUltimateSkill() {
+    if (skillCooldown > 0 || gameOver || !isPlaying) return;
+    let magnetBonus = 1 + (saveData.magnetLV || 0) * 0.10;
+    if (selectedStyle === 'tpose') { skillActiveTimer = 240; player.hasShield = true; skillUI.innerText = "🌟 絕對領域：無敵中！"; } 
+    else if (selectedStyle === 'gold') {
+        goldRainActive = true; skillActiveTimer = 60; 
+        obstacles.forEach(obs => { 
+            // 【擊殺收益改動】大怪秒殺拿 125 分，小怪拿 50 分
+            let earn = obs.type === 'octopus' ? 125 : 50;
+            score += Math.floor(earn * magnetBonus); 
+        });
+        obstacles = []; generateObstacle(-100); generateObstacle(-300);
+        skillUI.innerText = "🌟 黃金雨：全體魔物秒殺！";
+    } else if (selectedStyle === 'custom') { player.isRocketActive = true; player.rocketTimer = 120; skillActiveTimer = 120; skillUI.innerText = "🌟 超載推進：瘋狂衝刺！"; }
+    skillCooldown = 900; skillTipHUD.style.display = 'none'; 
+}
+
+function triggerFateBox() {
+    let rand = Math.random(); fateAlert.style.display = "block";
+    let magnetBonus = 1 + (saveData.magnetLV || 0) * 0.10;
+    // 【命運獎勵調整】吉星高照改為 500 分
+    if (rand < 0.25) { score += Math.floor(500 * magnetBonus); fateAlert.innerText = `🎰 命運大吉：獲得 ${Math.floor(500 * magnetBonus)} 分小確幸！`; fateAlert.style.background = "#eab308"; } 
+    else if (rand < 0.50) { player.weaponType = 'laser'; player.weaponTimer = WEAPONS.laser.duration; weaponUI.style.borderColor = WEAPONS.laser.color; weaponUI.style.color = "#fff"; fateAlert.innerText = "🎰 命運大吉：獲得天基鐳射星星！"; fateAlert.style.background = "#38bdf8"; } 
+    else if (rand < 0.68) { fateHeavyGravityTimer = 300; fateAlert.innerText = "🎰 命運大凶：重力瞬間加倍 5 秒！"; fateAlert.style.background = "#ef4444"; } 
+    else if (rand < 0.84) { fateMonsterRageTimer = 300; obstacles.forEach(o => { o.vx *= 2; o.vy *= 2; }); fateAlert.innerText = "🎰 命運大凶：怪物集體狂暴雙倍速！"; fateAlert.style.background = "#b91c1c"; } 
+    else { fateBlindTimer = 300; fateAlert.innerText = "🎰 命運大凶：視野被濃稠黑霧遮蔽！"; fateAlert.style.background = "#475569"; }
+    setTimeout(() => { fateAlert.style.display = "none"; }, 2500);
+}
+
+function shoot() {
+    const type = player.weaponType; if (type === 'none') return;
+    const baseB = { x: player.x + player.width / 2 - 5, y: player.y, vy: -12, power: 1, sizeW: 10, sizeH: 20, laser: false, vx: 0 };
+    if (type === 'banana') { bullets.push({ ...baseB, x: player.x + 10, color: '#facc15', vx: -1.5 }); bullets.push({ ...baseB, x: player.x + player.width - 20, color: '#facc15', vx: 1.5 }); } 
+    else if (type === 'watermelon') { bullets.push({ ...baseB, color: '#22c55e', vx: -3 }); bullets.push({ ...baseB, color: '#22c55e', vx: 0 }); bullets.push({ ...baseB, color: '#22c55e', vx: 3 }); } 
+    else if (type === 'laser') { bullets.push({ ...baseB, color: '#38bdf8', vy: -22, vx: 0, power: 2, sizeW: 6, sizeH: 40, laser: true }); }
+}
+
+const keys = { left: false, right: false };
+window.addEventListener("keydown", (e) => {
+    if (!isPlaying && !gameOver) return;
+    if (gameOver && e.key === " ") { restartGame(); return; }
+    if (e.key === "ArrowLeft" || e.key === "a") keys.left = true; 
+    if (e.key === "ArrowRight" || e.key === "d") keys.right = true;
+    if (e.key === " " && !gameOver) shoot(); 
+    if ((e.key === "q" || e.key === "Q") && !gameOver) useUltimateSkill();
+});
+window.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a") keys.left = false; 
+    if (e.key === "ArrowRight" || e.key === "d") keys.right = false;
+});
+
+canvas.addEventListener("click", () => { if (gameOver) restartGame(); });
+
+function drawPlayer(p) {
+    ctx.save(); ctx.translate(p.x + p.width / 2, p.y + p.height / 2); p.angle = p.vx * 0.03; ctx.rotate(p.angle);
+    const w = p.width; const h = p.height; const torsoH = h * 0.45; animCounter += 0.15; const swing = Math.sin(animCounter) * 15;
+    if (p.isRocketActive) { ctx.fillStyle = "#FF9800"; ctx.beginPath(); ctx.moveTo(-12, torsoH/2); ctx.lineTo(0, torsoH/2 + 35); ctx.lineTo(12, torsoH/2); ctx.fill(); }
+    if (selectedStyle === 'custom' && customImage) {
+        ctx.fillStyle = "#475569"; ctx.fillRect(-w/2, p.isRocketActive ? -35 : -5 + swing/2, 15, 8); ctx.fillRect(w/2 - 15, p.isRocketActive ? -35 : -5 - swing/2, 15, 8); ctx.fillRect(-15, torsoH/2, 10, 25); ctx.fillRect(5, torsoH/2, 10, 25); 
+        ctx.save(); ctx.beginPath(); ctx.arc(0, -5, w/2, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(customImage, -w/2, -w/2 - 5, w, w); ctx.restore();
+        ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, -5, w/2, 0, Math.PI * 2); ctx.stroke();
+    } else {
+        const headR = w * 0.25; const torsoW = w * 0.55; let skinColor = selectedStyle === 'gold' ? "#fef08a" : "#ddd"; let bodyColor = selectedStyle === 'gold' ? "#ca8a04" : "#333";
+        ctx.fillStyle = bodyColor;
+        if (p.isRocketActive) { ctx.fillRect(-torsoW/2 - 10, -torsoH/2 - 25, 10, 40); ctx.fillRect(torsoW/2, -torsoH/2 - 25, 10, 40); } 
+        else { ctx.fillRect(-torsoW/2 - 35, -5 + swing/2, 40, 10); ctx.fillRect(torsoW/2 - 5, -5 - swing/2, 40, 10); }
+        ctx.fillRect(-torsoW/2, -torsoH/2, torsoW, torsoH); ctx.fillStyle = skinColor; ctx.beginPath(); ctx.arc(0, -torsoH/2 - headR, headR, 0, Math.PI * 2); ctx.fill();
+        const legW = 12; const legH = 30; const legSwing = p.isRocketActive ? 5 : Math.sin(animCounter) * 20; ctx.fillStyle = bodyColor;
+        ctx.save(); ctx.translate(-10, torsoH/2); ctx.rotate(legSwing * Math.PI / 180); ctx.fillRect(-legW/2, 0, legW, legH); ctx.restore();
+        ctx.save(); ctx.translate(10, torsoH/2); ctx.rotate(-legSwing * Math.PI / 180); ctx.fillRect(-legW/2, 0, legW, legH); ctx.restore();
+    }
+    ctx.restore();
+}
+
+function gameLoop() {
+    if (!isPlaying) { ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, canvas.width, canvas.height); requestAnimationFrame(gameLoop); return; }
+    
+    if (!gameOver) {
+        if (skillCooldown > 0) { skillCooldown--; if (skillActiveTimer <= 0) skillUI.innerText = `大招冷卻中: ${Math.ceil(skillCooldown/60)}s`; } 
+        else { skillUI.innerText = "大招狀態 (Q): 準備就緒！"; skillTipHUD.style.display = 'block'; }
+        
+        if (skillActiveTimer > 0) { skillActiveTimer--; if (skillActiveTimer <= 0) { goldRainActive = false; if (selectedStyle === 'tpose') player.hasShield = false; }}
+
+        if(fateHeavyGravityTimer > 0) fateHeavyGravityTimer--; if(fateBlindTimer > 0) fateBlindTimer--; if(fateMonsterRageTimer > 0) fateMonsterRageTimer--;
+        
+        let infiniteGravityScale = selectedWorld === 4 ? (1 + score / 25000) : 1;
+        let currentGravity = ((fateHeavyGravityTimer > 0) ? player.gravity * 2.2 : player.gravity) * infiniteGravityScale;
+        
+        if (player.isRocketActive) { player.rocketTimer--; player.vy = -20; if (player.rocketTimer <= 0) player.isRocketActive = false; } 
+        else { player.vy += currentGravity; }
+        
+        if (keys.left) player.vx = -player.speed; else if (keys.right) player.vx = player.speed; else player.vx *= 0.8;
+        player.x += player.vx; player.y += player.vy; 
+        if (player.x + player.width < 0) player.x = canvas.width; if (player.x > canvas.width) player.x = -player.width;
+
+        // 【鐵血經濟改動】 live 顯示：目前總資產 = 已有錢 + (本次得分/50)
+        let magnetBonus = 1 + (saveData.magnetLV || 0) * 0.10;
+        scoreHUD.innerText = "SCORE: " + score;
+        coinHUD.innerText = "🪙 " + (saveData.coins + Math.floor((score / 50) * magnetBonus));
+
+        if (player.weaponType !== 'none') {
+            player.weaponTimer--; weaponUI.innerText = `目前武裝：${WEAPONS[player.weaponType].name} (${Math.ceil(player.weaponTimer/60)}s)`;
+            if (player.weaponTimer <= 0) { player.weaponType = 'none'; weaponUI.innerText = "目前武裝：赤手空拳"; weaponUI.style.borderColor = "#94a3b8"; weaponUI.style.color = "#94a3b8"; }
+        }
+
+        // 子彈與擊殺判定
+        for (let b = bullets.length - 1; b >= 0; b--) {
+            bullets[b].y += bullets[b].vy; bullets[b].x += bullets[b].vx;
+            if (bullets[b].y < -50 || bullets[b].x < -50 || bullets[b].x > 850) { bullets.splice(b, 1); continue; }
+            for (let o = obstacles.length - 1; o >= 0; o--) {
+                let obs = obstacles[o]; let alpha = obs.type === 'ghost' ? Math.abs(Math.sin(ghostAlphaTimer)) : 1; if (obs.type === 'ghost' && alpha <= 0.4) continue;
+                if (bullets[b] && bullets[b].x < obs.x + obs.width && bullets[b].x + bullets[b].sizeW > obs.x && bullets[b].y < obs.y + obs.height && bullets[b].y + bullets[b].sizeH > obs.y) {
+                    obs.hp -= bullets[b].power; if (!bullets[b].laser) bullets.splice(b, 1);
+                    if (obs.hp <= 0) { 
+                        // 【擊殺分數調整】章魚 250 分，普通怪 100 分
+                        let killScore = obs.type === 'octopus' ? 250 : 100;
+                        score += Math.floor(killScore * magnetBonus); obstacles.splice(o, 1); generateObstacle(-50); 
+                    }
+                    break;
+                }
+            }
+        }
+
+        // 敵人碰撞
+        ghostAlphaTimer += 0.05;
+        for (let o = obstacles.length - 1; o >= 0; o--) {
+            let obs = obstacles[o];
+            if (obs.type === 'bee' || obs.type === 'octopus') { obs.x += obs.vx; if (obs.x <= 0 || obs.x + obs.width >= canvas.width) obs.vx *= -1; } 
+            else if (obs.type === 'crow') { obs.x += obs.vx; obs.y += obs.vy; if (obs.y > 650 || obs.x < -100 || obs.x > 900) { obstacles.splice(o, 1); generateObstacle(-50); continue; } }
+            
+            let alpha = obs.type === 'ghost' ? Math.abs(Math.sin(ghostAlphaTimer)) : 1;
+            if (!player.isRocketActive && alpha > 0.4) {
+                if (player.x < obs.x + obs.width && player.x + player.width > obs.x && player.y < obs.y + obs.height && player.y + player.height > obs.y) {
+                    if (player.hasShield) { if (selectedStyle !== 'tpose' || skillActiveTimer <= 0) player.hasShield = false; obstacles.splice(o, 1); generateObstacle(-50); } 
+                    else { gameOver = true; gameOverReason = `被空中魔物無情摧毀了！`; handleGameOver(); break; }
+                }
+            }
+        }
+
+        // 雲朵與道具
+        if (!gameOver) {
+            platforms.forEach(plat => {
+                if (!player.isRocketActive && player.vy > 0 && player.x + player.width > plat.x && player.x < plat.x + plat.width && player.y + player.height > plat.y && player.y + player.height < plat.y + 20 + player.vy) {
+                    player.vy = player.jumpStrength; player.y = plat.y - player.height;
+                }
+                if (plat.item && !plat.item.collected) {
+                    let iX = plat.x + 55 - 15; let iY = plat.y - 30;
+                    if (player.x < iX + 30 && player.x + player.width > iX && player.y < iY + 30 && player.y + player.height > iY) {
+                        plat.item.collected = true;
+                        // 雲朵星星維持 1000 分
+                        if (plat.item.type === "star") score += Math.floor(1000 * magnetBonus);
+                        else if (plat.item.type === "shield") player.hasShield = true;
+                        else if (plat.item.type === "rocket") { player.isRocketActive = true; player.rocketTimer = 180 + (saveData.rocketLV * 30); }
+                        else if (plat.item.type === "fate") { triggerFateBox(); }
+                        else { player.weaponType = plat.item.type; player.weaponTimer = WEAPONS[plat.item.type].duration; weaponUI.style.borderColor = WEAPONS[plat.item.type].color; weaponUI.style.color = "#fff"; }
+                    }
+                }
+            });
+
+            // 捲動
+            if (player.y < 300) {
+                let diff = 300 - player.y; player.y = 300; score += Math.floor((diff / 5) * magnetBonus);
+                platforms.forEach((p, i) => { p.y += diff; if (p.y > 600) { platforms.splice(i, 1); generateNewPlatform(0); }});
+                obstacles.forEach(o => { o.y += diff; if (o.y > 650) { o.y = -100; o.x = Math.random()*700; o.hp = Math.floor((selectedWorld>=3?3:2) * (selectedWorld===4?(1+score/10000):1)); }});
+            }
+            if (player.y > 650) { gameOver = true; gameOverReason = "掉入萬丈深淵！"; handleGameOver(); }
+        }
+    }
+
+    // 背景
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (selectedWorld === 1) {
+        let grad = ctx.createLinearGradient(0, 0, 0, 600); grad.addColorStop(0, "#0055ff"); grad.addColorStop(1, "#38bdf8"); ctx.fillStyle = grad; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else if (selectedWorld === 2) {
+        let grad = ctx.createLinearGradient(0, 0, 0, 600); grad.addColorStop(0, "#fdba74"); grad.addColorStop(1, "#f43f5e"); ctx.fillStyle = grad; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else if (selectedWorld === 3) {
+        ctx.fillStyle = "#020617"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "rgba(255,255,255,0.8)"; spaceStars.forEach(s => { s.y += s.speed; if(s.y > 600) s.y = 0; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill(); });
+    } else {
+        ctx.fillStyle = "#05010d"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.save(); ctx.translate(400, 300); ctx.rotate(animCounter * 0.1);
+        let blackHoleGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, 250);
+        blackHoleGrad.addColorStop(0, "#000000"); blackHoleGrad.addColorStop(0.3, "#3b0764"); blackHoleGrad.addColorStop(0.7, "#701a75"); blackHoleGrad.addColorStop(1, "transparent");
+        ctx.fillStyle = blackHoleGrad; ctx.beginPath(); ctx.arc(0, 0, 300, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+
+    // 繪製雲
+    platforms.forEach(p => {
+        ctx.fillStyle = selectedWorld >= 3 ? "#cbd5e1" : "#fff"; ctx.beginPath(); ctx.arc(p.x+20, p.y+10, 15, 0, Math.PI*2); ctx.arc(p.x+55, p.y+5, 20, 0, Math.PI*2); ctx.arc(p.x+90, p.y+10, 15, 0, Math.PI*2); ctx.fill();
+        if (p.item && !p.item.collected) {
+            ctx.fillStyle = p.item.color; ctx.beginPath(); ctx.arc(p.x + 55, p.y - 15, 14, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "#000"; ctx.font = "bold 13px Arial"; ctx.textAlign = "center"; ctx.fillText(p.item.label, p.x + 55, p.y - 10);
+        }
+    });
+
+    bullets.forEach(b => { ctx.fillStyle = b.color; ctx.fillRect(b.x, b.y, b.sizeW, b.sizeH); });
+
+    // 繪製障礙物
+    obstacles.forEach(o => {
+        ctx.save(); if (o.type === 'ghost') ctx.globalAlpha = Math.abs(Math.sin(ghostAlphaTimer));
+        if(fateMonsterRageTimer > 0 || selectedWorld === 4) { ctx.shadowColor = "#ef4444"; ctx.shadowBlur = 15; }
+        if (o.type === 'bee') { ctx.fillStyle = "#FFEB3B"; ctx.beginPath(); ctx.arc(o.x+25, o.y+25, 22, 0, Math.PI*2); ctx.fill(); ctx.fillStyle = "#000"; ctx.fillRect(o.x+15, o.y+10, 6, 30); ctx.fillRect(o.x+29, o.y+10, 6, 30); } 
+        else if (o.type === 'ghost') { ctx.fillStyle = "#FFF"; ctx.beginPath(); ctx.arc(o.x+25, o.y+22, 20, Math.PI, 0, false); ctx.lineTo(o.x+45, o.y+45); ctx.lineTo(o.x+5, o.y+45); ctx.fill(); } 
+        else if (o.type === 'octopus') { ctx.fillStyle = o.hp >= 3 ? "#7e22ce" : (o.hp >= 2 ? "#a855f7" : "#ec4899"); ctx.beginPath(); ctx.arc(o.x+37, o.y+30, 28, 0, Math.PI*2); ctx.fill(); ctx.fillRect(o.x+17, o.y+45, 10, 25); ctx.fillRect(o.x+32, o.y+45, 10, 25); ctx.fillRect(o.x+47, o.y+45, 10, 25); } 
+        else if (o.type === 'crow') { ctx.fillStyle = "#1e293b"; ctx.beginPath(); ctx.moveTo(o.x+22, o.y+5); ctx.lineTo(o.x+45, o.y+30); ctx.lineTo(o.x+0, o.y+30); ctx.fill(); ctx.fillStyle = "#f97316"; ctx.fillRect(o.x+18, o.y+25, 8, 15); }
+        ctx.restore();
+    });
+
+    if (!gameOver) {
+        drawPlayer(player);
+        if (player.hasShield) { 
+            ctx.strokeStyle = selectedStyle === 'tpose' && skillActiveTimer > 0 ? "#a855f7" : "#00ff66"; ctx.lineWidth = selectedStyle === 'tpose' && skillActiveTimer > 0 ? 6 : 4;
+            ctx.beginPath(); ctx.arc(player.x+player.width/2, player.y+player.height/2, player.width, 0, Math.PI*2); ctx.stroke(); 
+        }
+    }
+    
+    if (goldRainActive) { ctx.fillStyle = "rgba(254, 240, 138, 0.4)"; for (let i = 0; i < 15; i++) { ctx.fillRect(Math.random()*800, Math.random()*600, 4, Math.random()*80 + 40); } }
+
+    if(fateBlindTimer > 0 && !gameOver) {
+        let grad = ctx.createRadialGradient(player.x+player.width/2, player.y+player.height/2, 50, player.x+player.width/2, player.y+player.height/2, 180); grad.addColorStop(0, "rgba(0,0,0,0)"); grad.addColorStop(1, "rgba(0,0,0,0.95)"); ctx.fillStyle = grad; ctx.fillRect(0,0,800,600);
+    }
+
+    // 結算畫面
+    if (gameOver) {
+        skillTipHUD.style.display = 'none'; 
+        let target = WORLD_TARGETS[selectedWorld];
+        let isWin = score >= target;
+        
+        ctx.fillStyle = "rgba(0,0,0,0.93)"; ctx.fillRect(0,0,800,600);
+        ctx.textAlign = "center";
+        
+        if (selectedWorld === 4) {
+            ctx.fillStyle = "#c084fc"; ctx.font = "bold 40px Arial"; ctx.fillText("無盡深淵終結", 400, 190);
+            ctx.fillStyle = "#fff"; ctx.font = "16px Arial"; ctx.fillText(`你在狂暴世界中賺取了 ${score} 分！`, 400, 240);
+        } else if (isWin) {
+            ctx.fillStyle = "#22c55e"; ctx.font = "bold 40px Arial"; ctx.fillText("WORLD CLEAR!", 400, 190);
+            ctx.fillStyle = "#fff"; ctx.font = "16px Arial"; ctx.fillText(`成功突破世界 ${selectedWorld} 目標 (${target} 分)！`, 400, 240);
+            ctx.fillStyle = "#fde047"; ctx.font = "bold 14px Arial"; ctx.fillText(`✨ 已為您免費解鎖/開啟下一關挑戰權限！`, 400, 265);
+        } else {
+            ctx.fillStyle = "#ef4444"; ctx.font = "bold 40px Arial"; ctx.fillText("MISSION FAILED", 400, 190);
+            ctx.fillStyle = "#fff"; ctx.font = "16px Arial"; ctx.fillText(`未達世界 ${selectedWorld} 通關目標 (${target} 分)`, 400, 240);
+        }
+        
+        let magnetBonus = 1 + (saveData.magnetLV || 0) * 0.10;
+        // 【硬派匯率結算】分數除以 50
+        let finalCoinsEarned = Math.floor((score / 50) * magnetBonus);
+
+        ctx.font = "14px Arial"; ctx.fillStyle = "#94a3b8"; ctx.fillText(`失敗原因: ${gameOverReason}`, 400, 305);
+        ctx.fillStyle = "#facc15"; ctx.font = "bold 20px Arial"; ctx.fillText(`🎉 硬派結算星幣：+${finalCoinsEarned} 🪙 (每 50 分 = 1 幣)`, 400, 350);
+        ctx.font = "16px Arial"; ctx.fillStyle = "#38bdf8"; ctx.fillText("按 [ 空白鍵 ] 或 [ 點擊畫面 ] 返回選單大廳", 400, 420);
+    }
+    requestAnimationFrame(gameLoop);
+}
+
+function handleGameOver() { 
+    if (isGameOverProcessed) return; 
+    isGameOverProcessed = true;
+    
+    let magnetBonus = 1 + (saveData.magnetLV || 0) * 0.10;
+    // 【硬派代碼實裝】結算金額修正為 score / 50
+    const reward = Math.floor((score / 50) * magnetBonus); 
+    saveData.coins += reward; 
+
+    if (selectedWorld === 1 && score >= 1500) saveData.world2Unlocked = true;
+    if (selectedWorld === 2 && score >= 3500) saveData.world3Unlocked = true;
+    if (selectedWorld === 3 && score >= 8000) saveData.world4Unlocked = true;
+
+    if(!saveData.scores) saveData.scores=[]; saveData.scores.push(score); 
+    saveGame(); 
+}
+
+function restartGame() { 
+    gameOver = false; isGameOverProcessed = false; isPlaying = false; 
+    startMenu.style.display = 'flex'; 
+    updateShopUI(); 
+}
+
+loadGame();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
